@@ -22,6 +22,42 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// Slateward entry wiring: the match shape this entrypoint hands in, kept in step
+// with game/src/config.js so a drifted title or end count fails here, loudly,
+// instead of reaching the judge as a silently different game.
+const ENTRY = {
+  title: 'Slateward — Foundry Curling',
+  slug: 'slateward-curling',
+  ends: 4,
+  stonesPerEnd: 8,
+  teams: ['Amber', 'Verdigris'],
+  defaultSeed: 20261229,
+  requiredFiles: ['game/index.html', 'game/src/main.js', 'game/src/config.js', 'game/src/world.js', 'game/src/render.js'],
+} as const;
+
+function preflightSlateward(root: string): void {
+  for (const rel of ENTRY.requiredFiles) {
+    if (!existsSync(join(root, rel))) throw new Error(`${ENTRY.slug}: missing required game file ${rel}`);
+  }
+  const page = readFileSync(join(root, 'game/index.html'), 'utf8');
+  if (!page.includes(`<title>${ENTRY.title}</title>`)) {
+    throw new Error(`${ENTRY.slug}: game/index.html title does not match entry title "${ENTRY.title}"`);
+  }
+  const config = readFileSync(join(root, 'game/src/config.js'), 'utf8');
+  if (!config.includes(`export const ENDS = ${ENTRY.ends};`)) {
+    throw new Error(`${ENTRY.slug}: config.js ENDS drifted from entry wiring (${ENTRY.ends} ends)`);
+  }
+  if (!config.includes(`export const STONES_PER_END = ${ENTRY.stonesPerEnd};`)) {
+    throw new Error(`${ENTRY.slug}: config.js STONES_PER_END drifted from entry wiring (${ENTRY.stonesPerEnd} stones)`);
+  }
+  for (const team of ENTRY.teams) {
+    if (!config.includes(`name: '${team}'`)) throw new Error(`${ENTRY.slug}: team ${team} missing from config.js`);
+  }
+  console.log(`${ENTRY.title}: ${ENTRY.ends} ends, ${ENTRY.stonesPerEnd} stones per end, ${ENTRY.teams.join(' vs ')}, seed ${ENTRY.defaultSeed}`);
+}
+
+preflightSlateward(here);
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
